@@ -129,7 +129,7 @@ MenuItem MenuMode::handleConfigInput(Function key)
                        (draftBoostSpeedIndex != GameSpec::boostSpeedIndex);
         if (changed)
         {
-            // 不一致 → 弹出确认框（先记录该处像素），不退出面板
+            // 不一致则弹出确认框，缓存该处像素，不退出面板
             showConfirmDialog();
         }
         else
@@ -166,7 +166,7 @@ void MenuMode::enterConfig()
     selectedItem = MenuItem::SINGLE_PLAYER;
 }
 
-// 弹出“修改将失去存档”确认框：先记录弹窗覆盖区域的像素，再绘制弹窗
+// 弹出修改将失去存档确认框，缓存覆盖区域像素后绘制弹窗
 void MenuMode::showConfirmDialog()
 {
     confirmDialog = true;
@@ -183,7 +183,7 @@ void MenuMode::showConfirmDialog()
 void MenuMode::closeConfirmDialog(bool apply)
 {
     confirmDialog = false;
-    restoreDialogArea();   // 先还原像素（弹窗消失）
+    restoreDialogArea();   // 还原像素
     if (apply)
     {
         GameSpec::cellSizeIndex  = draftCellSizeIndex;
@@ -246,7 +246,7 @@ void MenuMode::restoreDialogArea()
 void MenuMode::renderConfirmDialog()
 {
     if (!scr) return;
-    // 半透明遮罩（简单压暗）：只在弹窗区域内轻微叠暗，保持轻量
+    // 半透明遮罩
     // 弹窗底
     scr->draw_retangle(dlgX, dlgY, dlgW, dlgH, 0x101820);
     // 边框（亮红，警示）
@@ -261,7 +261,7 @@ void MenuMode::renderConfirmDialog()
     int w1 = Font::textWidth(line1, scale);
     Font::drawText(scr, dlgX + (dlgW - w1) / 2, dlgY + 20, line1, 0xFF6666, scale);
 
-    // 第二行（灰）：操作提示，居中（两组之间用两空格分隔，清晰不挤）
+    // 第二行，操作提示
     const char* line2 = "回车确认  取消键返回";
     int w2 = Font::textWidth(line2, scale);
     Font::drawText(scr, dlgX + (dlgW - w2) / 2, dlgY + 56, line2, 0xAAAAAA, scale);
@@ -295,7 +295,7 @@ void MenuMode::render()
 {
     if (!scr) return;
     clearScreen();
-    // 进入配置后：保留左侧原始菜单界面，仅在右侧额外绘制配置选取面板（不再清屏只画右侧）
+    // 进入配置后保留左侧菜单，右侧绘制配置面板
     renderMenuItems(!configOpen);
     if (configOpen)
         renderConfigPanel();

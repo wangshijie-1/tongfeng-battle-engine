@@ -34,7 +34,7 @@ public:
         *(plcd + y*width + x) = color;
     }
 
-    //inline 画矩形（带越界裁剪：防止像素索引换行导致“食物卡在两格中间/错位”）
+    //inline 画矩形，带越界裁剪
     inline void draw_retangle(int x, int y, int w, int h, int color)
     {
         for (int i = y; i < y + h; i++)
@@ -66,7 +66,7 @@ public:
     static Screen* get_screen(void)
     {
         
-        //记得要加锁
+        // 加锁
         std::unique_lock<std::mutex> l(scr_m);
 
         if (scr == nullptr)
@@ -77,7 +77,7 @@ public:
         return scr;
     }
 
-    // 对外公开接口：读取板子物理分辨率（渲染规范禁止硬编码，统一从此获取）
+    // 读取物理分辨率
     inline int getWidth() const { return width; }
     inline int getHeight() const { return height; }
 

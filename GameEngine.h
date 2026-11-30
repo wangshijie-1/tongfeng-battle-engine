@@ -96,8 +96,8 @@ private:
     // === 状态更新 ===
     void updateCurrentMode();               // 按节拍驱动当前模式 update/render
 
-    // 根据速度刷新节拍间隔（见实现）：useStartSpeed=true 用配置起步速度
-    // （进入对局/配置后重置），false 用蛇当前速度（加速/读档/每帧）。集中此处避免多处重复。
+    // true 用配置的起步速度
+    // false 用蛇当前速度
     void refreshTick(bool useStartSpeed);
 
     // === 菜单动作 ===
@@ -106,8 +106,7 @@ private:
     void onMenuSelect_ContinueGame();       // 继续游戏（恢复存档）
     void onMenuSelect_Config();             // 应用配置并重绘菜单
 
-    // 进入主菜单：设置状态、刷新存档可用标志、绘制一次菜单。
-    // 菜单只在"进入"和"按键"时重绘，避免逐帧屏闪（见 handleInput_Menu）。
+    // 回主菜单，绘制一次
     void enterMenu();
 
     // 绘制游戏结束画面（文字提示 + 得分）

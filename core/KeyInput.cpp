@@ -180,7 +180,7 @@ int KeyInput::findKeyboardDevice()
 // ====================== 自动evdev读取主接口（热插拔支持） ======================
 const std::array<Function, 2>& KeyInput::pollKeysEvdevAuto()
 {
-    // fd失效：设备拔掉、出错，先关闭旧句柄，重新检索
+    // fd 失效，关闭旧句柄，重新检索
     if (ev_fd < 0)
     {
         ev_fd = findKeyboardDevice();
@@ -205,7 +205,7 @@ const std::array<Function, 2>& KeyInput::pollKeysEvdevAuto()
         }
     }
 
-    // read 返回 <0，区分是不是正常无数据
+    // read 返回 <0，区分无数据与错误
     if (ret < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
     {
         // 设备断开，关闭fd，下一帧自动重扫

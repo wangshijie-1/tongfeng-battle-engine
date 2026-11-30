@@ -58,7 +58,7 @@ static const struct { unsigned char c; unsigned char data[8]; } g_asciiTable[] =
 // 2) 中文 16x16 点阵字模（最小手绘起始集）
 //    每个汉字 16 行，每行 16 bit（uint16，bit15 为最左侧像素）。
 //    Unicode 码点见各条目。字形由系统真实中文字体（simhei）渲染生成，
-//    等比缩放进 16x16，保证可读、非占位。
+//    等比缩放进 16x16
 // ============================================================================
 static const struct
 {

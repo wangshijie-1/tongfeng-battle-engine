@@ -20,8 +20,7 @@ void ScreenRender::render(const Board& board, const Snake& Snake,
             x0 = BOARD_X0 + cell_step * x;
             y0 = BOARD_Y0 + cell_step * y;
 
-            // CellType 枚举值与 Color[] 下标一一对应，直接按下标取色（数据驱动）：
-            // 后续新增格子类型只需在 CellType 与 Color 各加一项，无需改动此处渲染逻辑。
+            // CellType 与 Color[] 下标对应
             const int ci = static_cast<int>(cell_type);
             cell_color = (ci >= 0 && ci < CellType::WU) ? Color[ci] : 0x00;
 
@@ -118,7 +117,6 @@ void ScreenRender::renderScorePanel(Screen* scr, int currentScore, int highScore
 }
 
 // 仅更新分数和最高分的数字区域，不碰背景和边框
-// 用于每次吃食物后刷新数字，避免整块重绘覆盖游戏画面
 void ScreenRender::renderScoreOnly(Screen* scr, int currentScore, int highScore)
 {
     if (!scr) return;
@@ -130,12 +128,12 @@ void ScreenRender::renderScoreOnly(Screen* scr, int currentScore, int highScore)
     const int scale      = 2;
     const int pad        = 16;
 
-    // 将数字区域先清黑（清除旧数字残留）
+    // 将数字区域清黑
     const int numY_top    = pad + 16 * scale + 8;   // 当前分数文字起始行
     const int numH        = 16 * scale;              // 数字区域高度（1个汉字高度）
     const int numY_bottom = midY + pad + 16 * scale + 8; // 最高分文字起始行
 
-    // 清当前分数区域（预留足够宽度防止旧数字残留）
+    // 清当前分数区域（预留足够宽度）
     scr->draw_retangle(panelX + 4, numY_top, panelW - 8, numH, 0x000000);
     // 清最高分区域
     scr->draw_retangle(panelX + 4, numY_bottom, panelW - 8, numH, 0x000000);
@@ -173,9 +171,9 @@ void ScreenRender::renderSnake(const Board& board, const Snake& snake, Screen* s
 // ============================================================================
 // 右侧侧栏体力区渲染
 //   标签 "STA"（青色，scale=1）+ 数值 "当前/上限"（按剩余比例着色，居中）
-//   renderStaminaPanel：标签 + 数值（侧栏初始化时调用一次）
-//   renderStaminaOnly：只刷新数值区域（每帧/体力变化时调用，不碰背景边框）
-//   颜色语义：>=60% 绿(充足)、>=30% 黄(偏低)、<30% 红(告急)
+//   renderStaminaPanel：初始化时调用一次
+//   renderStaminaOnly：仅更新数值
+//   绿：充足，黄：偏低，红：耗尽
 // ============================================================================
 static int staminaTextColor(int cur, int max)
 {

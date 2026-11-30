@@ -18,10 +18,9 @@ GameEngine::GameEngine() :
         screenW = scr->getWidth();
         screenH = scr->getHeight();
     }
-    // 关联 SingleMode 给菜单（确认修改配置清档时使用），并同步初始存档状态
+    // SingleMode 引用，配置变更清存档
     menuMode.setSingleMode(&singleMode);
     menuMode.setSaveDataExists(singleMode.hasValidSave());
-    // 默认进入主菜单，并立即绘制菜单（保证启动后第一页是菜单，而非对局）
     enterMenu();
 }
 
@@ -40,7 +39,7 @@ void GameEngine::run()
     }
 }
 
-// === 统一输入入口：按状态分发到独立处理器 ===
+// 按键按状态分发
 void GameEngine::processInput()
 {
     const auto& keys = keyInput.pollKeys();
@@ -99,8 +98,8 @@ void GameEngine::handleInput_Menu(Function key)
     }
     else
     {
-        // 菜单内导航/其它按键：仅在此重绘菜单（解决屏闪问题）。
-        // 静止时（无按键）不重绘，避免逐帧清屏闪烁。
+        // 菜单导航/其它按键，仅在此重绘菜单
+        // 静止时不重绘
         menuMode.render();
     }
 }
@@ -217,7 +216,7 @@ void GameEngine::handleInput_GameOver(Function key)
     }
 }
 
-// === 按节拍驱动当前模式 ===
+// 节拍到达时更新
 void GameEngine::updateCurrentMode()
 {
     auto now = std::chrono::steady_clock::now();
@@ -235,7 +234,7 @@ void GameEngine::updateCurrentMode()
         singleMode.render();
         if (singleMode.isGameOver())
         {
-            // 进入 GAME_OVER 状态并绘制结算画面
+            // 绘制结算画面
             currentState = GameState::GAME_OVER;
             drawGameOver();
         }
@@ -250,15 +249,13 @@ void GameEngine::updateCurrentMode()
         twoPlayerMode.render();
         if (twoPlayerMode.isGameOver())
         {
-            // 进入 GAME_OVER 状态。结算画面已由 TwoPlayerMode::render() 在最后一帧绘制，
-            // GAME_OVER 状态只处理输入、不重绘，保持结算画面。
+            // 结算画面已由双人模式绘制
             currentState = GameState::GAME_OVER;
         }
         break;
 
     case GameState::MENU:
-        // 菜单为静态画面，仅在“进入菜单”和“按键”时重绘，
-        // 这里不再逐帧重绘，避免屏闪。
+        // 菜单静态，进入/按键时绘制一次
         break;
 
     case GameState::PAUSED:
@@ -266,7 +263,6 @@ void GameEngine::updateCurrentMode()
         break;
 
     case GameState::GAME_OVER:
-        // 游戏结束画面已在进入该状态时绘制一次，这里无需重复重绘
         break;
     }
 }
@@ -274,13 +270,13 @@ void GameEngine::updateCurrentMode()
 // === 菜单动作实现 ===
 void GameEngine::enterMenu()
 {
-    twoPlayerMode.stop();   // 离开对局：确保双人蛇线程已停止（首次/已停时为空操作）
+    twoPlayerMode.stop();   // 停止双人线程
     currentState = GameState::MENU;
     menuMode.setSaveDataExists(singleMode.hasValidSave());
     menuMode.render();   // 进入菜单时绘制一次（菜单为静态画面，无需逐帧重绘）
 }
 
-// 根据速度刷新节拍间隔：集中此处，避免多处重复且易漏改（如新增状态/速度模型）。
+// 重算节拍间隔
 void GameEngine::refreshTick(bool useStartSpeed)
 {
     const int speed = useStartSpeed ? GameSpec::getStartSpeed() : singleMode.getSnakeSpeed();
@@ -290,49 +286,48 @@ void GameEngine::refreshTick(bool useStartSpeed)
 void GameEngine::onMenuSelect_SinglePlayer()
 {
     twoPlayerMode.stop();   // 若此前在双人模式，确保其蛇线程已停止
-    // 开启新单人对局：重置并进入游戏
+    // 新开一局
     singleMode.resetGame();
     currentState = GameState::SINGLE_PLAYER;
     refreshTick(true);
     lastTick = std::chrono::steady_clock::now();
-    singleMode.render_full();   // 首帧：完整清屏+画棋盘，避免残留菜单画面
+    singleMode.render_full();   // 首帧整屏渲染
 }
 
 void GameEngine::onMenuSelect_TwoPlayer()
 {
-    twoPlayerMode.resetGame();   // 重新开局（内部会先停旧线程，再启动两条蛇的移动线程）
+    twoPlayerMode.resetGame();   // 重新开局
     currentState = GameState::TWO_PLAYER;
-    // 草地刷新的帧率：每 10ms 监视一次两条蛇的头/食物是否变化并增量重绘。
-    // 蛇的“移动快慢”由各蛇自己的移动线程按时间累积决定（加速就快），
-    // 与草地刷新频率解耦——移动不移动是蛇自己的事，草地只负责监视变化。
+    // 双人模式节拍 10ms
+    // 蛇速由各自线程计时决定
     tickInterval = 10;
     lastTick = std::chrono::steady_clock::now();
-    twoPlayerMode.render_full();   // 首帧：立即清屏重绘，避免残留菜单画面/“卡死”假象
+    twoPlayerMode.render_full();   // 首帧整屏渲染
 }
 
 void GameEngine::onMenuSelect_ContinueGame()
 {
-    // 继续游戏：加载存档
+    // 读档
     if (loadSavedGame())
     {
         currentState = GameState::SINGLE_PLAYER;
         refreshTick(false);
         lastTick = std::chrono::steady_clock::now();
-        singleMode.render_full();   // 首帧：完整清屏+画棋盘，避免残留画面
+        singleMode.render_full();   // 首帧整屏渲染
     }
 }
 
 void GameEngine::onMenuSelect_Config()
 {
-    // 格子大小变化 → 重新创建 Board；否则只需刷新 tickInterval
+    // 格子大小变更，重建 Board
     bool cellSizeChanged = (currentState == GameState::SINGLE_PLAYER ||
                             currentState == GameState::PAUSED);
     if (cellSizeChanged)
         singleMode.recalcBoard();
-    // 用配置的起始速度重置 tickInterval（而非当前可能已被 R 加速的速度）
+    // 速度按起步档重算
     if (currentState == GameState::SINGLE_PLAYER)
         refreshTick(true);
-    // 回到主菜单，重绘菜单（配置面板关闭）
+    // 回菜单
     enterMenu();
 }
 
@@ -347,7 +342,7 @@ void GameEngine::drawGameOver()
     int w = Font::textWidth(title, scale);
     Font::drawText(scr, (screenW - w) / 2, screenH / 2 - 40, title, titleColor, scale);
 
-    // 得分（英文，避免多余中文字模依赖）
+    // 提示文字使用英文
     char score[32];
     snprintf(score, sizeof(score), "SCORE: %d", singleMode.getScore());
     int sw = Font::textWidth(score, 2);
@@ -379,7 +374,7 @@ bool GameEngine::loadSavedGame()
     return false;
 }
 
-// === 暂停机制：像素缓存还原 ===
+// 暂停，缓存被覆盖区域像素
 void GameEngine::enterPause()
 {
     if (currentState != GameState::SINGLE_PLAYER && currentState != GameState::TWO_PLAYER)
@@ -388,15 +383,14 @@ void GameEngine::enterPause()
     prevGameState = currentState;
     currentState = GameState::PAUSED;
 
-    // 双人模式：冻结蛇移动线程（不退出进程），恢复时继续。这样暂停期间蛇不会移动，
-    // 恢复时屏幕与蛇位置一致，不会再残留整条旧蛇。单人模式移动由节拍驱动，无需此步。
+    // 双人蛇由线程驱动，暂停时冻结线程
     if (prevGameState == GameState::TWO_PLAYER)
         twoPlayerMode.setPaused(true);
 
-    // 1. 缓存暂停遮罩区域原始像素
+    // 缓存区域像素
     cachePauseArea();
 
-    // 2. 绘制半透明暂停遮罩
+    // 绘制半透明遮罩
     drawPauseOverlay();
 }
 
@@ -405,15 +399,15 @@ void GameEngine::exitPause()
     if (currentState != GameState::PAUSED)
         return;
 
-    // 1. 还原缓存像素（避免全屏重绘）
+    // 写回缓存像素
     restorePauseArea();
 
-    // 2. 恢复之前的游戏状态
+    // 恢复状态
     currentState = prevGameState;
-    lastTick = std::chrono::steady_clock::now();  // 重置节拍防止瞬间更新
+    lastTick = std::chrono::steady_clock::now();  // 重置节拍
 
-    // 双人模式：恢复蛇移动线程（与 enterPause 的 setPaused(true) 配对）。
-    // 暂停期间线程已冻结、蛇未移动，恢复后屏幕与蛇位置一致，无残留。
+    // 恢复线程
+
     if (prevGameState == GameState::TWO_PLAYER)
         twoPlayerMode.setPaused(false);
 }
@@ -422,7 +416,7 @@ void GameEngine::cachePauseArea()
 {
     if (!scr) return;
 
-    // 暂停遮罩区域：屏幕中心矩形
+    // 屏幕中心区域
     int overlayW = screenW / 2;
     int overlayH = screenH / 3;
     int overlayX = (screenW - overlayW) / 2;
@@ -478,7 +472,7 @@ void GameEngine::restorePauseArea()
         }
     }
 
-    pauseCache.valid = false;  // 标记缓存已用，下次重新缓存
+    pauseCache.valid = false;  // 清除缓存标记
 }
 
 void GameEngine::drawPauseOverlay()
@@ -490,12 +484,12 @@ void GameEngine::drawPauseOverlay()
     int overlayX = (screenW - overlayW) / 2;
     int overlayY = (screenH - overlayH) / 2;
 
-    // 暂停提示矩形颜色（半透明背景 + 亮色提示框）
+    // 遮罩和提示框的颜色
     const int overlayColor = 0x000000;  // 遮罩底色（深色）
     const int hintColor   = 0xFFFF00;   // 提示框（脉冲黄）
 
-    // 半透明叠加：在已缓存的原始像素上按 alpha 混合遮罩底色，
-    // 还原阶段直接写回缓存像素即可恢复原画面，无需全屏重绘。
+    // 按 alpha 混合，恢复时写回缓存像素
+
     int* fb = scr->getFrameBuffer();
     const int alpha = 160;  // 0~255，越大越不透明
     for (int y = 0; y < overlayH; ++y)
@@ -508,7 +502,7 @@ void GameEngine::drawPauseOverlay()
                 continue;
 
             int base = fb[dstY * screenW + dstX];
-            // 分通道混合：out = base*(1-a) + overlay*a
+            // RGB 三通道分别混合
             int br = (base & 0xFF);
             int bg = (base >> 8) & 0xFF;
             int bb = (base >> 16) & 0xFF;
@@ -522,14 +516,14 @@ void GameEngine::drawPauseOverlay()
         }
     }
 
-    // 屏幕中心绘制提示框（亮色边框矩形），标明“已暂停”
+    // 绘制暂停提示框
     int boxW = overlayW - 40;
     int boxH = 60;
     int boxX = overlayX + 20;
     int boxY = overlayY + (overlayH - boxH) / 2;
     scr->draw_retangle(boxX, boxY, boxW, boxH, hintColor);
 
-    // 提示文字：中文“暂停” + 英文“PAUSE”，以及当前得分
+    // 提示字
     const int txtScale = 2;
     const char* cn = "暂停";
     const char* en = "PAUSE";
@@ -538,7 +532,7 @@ void GameEngine::drawPauseOverlay()
     int enW = Font::textWidth(en, 1);
     Font::drawText(scr, overlayX + (overlayW - enW) / 2, boxY + 32, en, 0x000000, 1);
 
-    // 得分（英文，避免依赖未收录的中文字模）
+    // 分数使用英文
     char score[24];
     snprintf(score, sizeof(score), "SCORE:%d", singleMode.getScore());
     int scW = Font::textWidth(score, 1);

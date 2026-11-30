@@ -5,9 +5,8 @@
 #include "World_Unit.h"
 #include <deque>
 
-// 朝向判断：UP↔DOWN、LEFT↔RIGHT 互为相反（基于 Direction 枚举值 0,1,2,3 的异或配对，
-// 复杂度 O(1) 且无分支链；NONE 守卫避免把 NONE 误判为某方向的反方向）。
-// 内联：move() 每帧调用，消除函数调用开销。
+// 180 度掉头判定，枚举 0,1,2,3 异或
+// NONE 单独处理
 inline bool isOppositeDirection(Direction current, Direction next)
 {
     return current != Direction::NONE && next != Direction::NONE &&
@@ -27,14 +26,12 @@ private:
     Position old_tail;              // 蛇的旧尾部位置
     int speed;                      // 蛇的速度
     int stamina;                    // 蛇的体力
-    bool canBoost = true;           // 是否允许加速：体力耗尽强制解除加速后置 false，
-                                    // 恢复体力 > 10 点后重新置 true（恢复逻辑在 move() 中维护）
+    bool canBoost = true;           // 是否允许加速
     int headColor = 0xFF0000;       // 蛇头颜色（双人区分）
     int bodyColor = 0x00D4AA;       // 蛇身颜色（双人区分）
 
 public:
-    // 体力上限：加速每走一格 -1、正常每走一格 +1，值域 [0, MAX_STAMINA]
-    // public：供外部（侧栏渲染等）以 Snake::MAX_STAMINA 访问
+    // 加速 -1，正常 +1，上限 100
     static const int MAX_STAMINA = 100;
 
     Snake();                       // 默认构造
@@ -45,15 +42,15 @@ public:
     void grow();                    // 设置生长标志位
     void changeDirection(Direction dir);    // 更新下一个方向
     void setDirection(Direction dir);       // 直接设置当前+下一方向(用于开局/重置)
-    // 在指定位置、朝向、长度初始化蛇身（双人模式对角出生用）。
-    // 纯逻辑：只设置 body/方向/速度/体力，不触碰 Board（保持无 board 依赖）。
+    // 双人出生用
+    // 仅设置蛇身
     void initAt(const Position& head, Direction dir, int len);
 
     void set_speed(int speed) { this->speed = speed; }            // 修改速度（内联）
     void set_stamina(int stamina) { this->stamina = stamina; }    // 修改体力（内联）
-    // 加速键（R / Boost1 / Boost2）：在“起步速度”与“加速速度”两档间切换，
-    // 与单人模式一致，不做多档循环。体力耗尽（canBoost == false）时忽略加速请求，
-    // 直到恢复体力 > 10 点才重新允许（恢复逻辑在 move() 中维护）。内联。
+    // R 键切换起步/加速档，体力不足忽略
+    // 体力恢复在 move() 中
+
     void toggleSpeed()
     {
         if (!canBoost) return;   // 体力耗尽后禁止加速，保持当前速度档位
@@ -62,12 +59,12 @@ public:
         speed = (speed == start) ? boost : start;
     }
 
-    inline bool canBoostSpeed() const   // 是否允许加速（体力耗尽禁止，恢复>10点重新允许）
+    inline bool canBoostSpeed() const   // 是否允许加速
     {
         return canBoost;
     }
 
-    // 从存档恢复蛇的完整状态（引擎“继续游戏”调用）
+    // 读档，恢复蛇完整状态
     void restore(const std::deque<Position>& body,
                  Direction dir,
                  bool growing,
@@ -123,7 +120,7 @@ public:
         return stamina;
     }
 
-    inline bool isBoosting() const          // 是否处于加速状态（速度 == 当前配置的加速档）
+    inline bool isBoosting() const          // 是否加速中
     {
         return speed == GameSpec::getBoostSpeed();
     }
@@ -149,7 +146,7 @@ public:
         return currentDirection;
     }
 
-    // 颜色设置/获取（双人区分两条蛇）
+    // 双人模式蛇头颜色区分
     inline void setColors(int head, int body) { headColor = head; bodyColor = body; }
     inline int getHeadColor() const { return headColor; }
     inline int getBodyColor() const { return bodyColor; }

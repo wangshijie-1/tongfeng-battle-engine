@@ -14,17 +14,17 @@
 #include <chrono>
 #include <vector>      // 准备阶段提示文字的像素缓存
 
-// 双人模式：双线程，两条蛇各占一个线程，按自己的速度（累计时间）独立移动；
-// 主线程（引擎）按固定帧率(10ms)调用 render() 只“监视”两条蛇的变化并增量绘制。
+// 双人，两蛇各一线程，独立计时
+// 渲染由引擎每 10ms 执行，不在蛇线程
 //
-// 复用成熟范式（直接照抄单人）：
-//   - Snake::move() 自身逻辑不动；
-//   - 撞墙 / 自撞判定照抄 SingleMode::checkCollision；
-//   - 食物生成照抄 SingleMode::spawnFood；
-// 双人特有、不能照抄的部分才自己写：
-//   - 撞对方身体 / 两蛇头相撞 → 双死；
-//   - 两条蛇各自独立加速（speed 不同 → interval 不同）；
-//   - 死亡判定只在“某条蛇真正移动之后”进行（绝不对未移动的帧用预测头判死）。
+// 以下照抄单人：
+//   - Snake::move() 未改动
+//   - 撞墙、自撞照抄单人
+//   - 生成食物照抄单人
+// 双人新增：
+//   - 撞对方身子 / 头碰头
+//   - 各自加速，互不影响
+//   - 死亡判定在移动后
 class TwoPlayerMode
 {
 public:
@@ -47,14 +47,13 @@ public:
     // 获胜方：0=平局，1=P1，2=P2
     int getWinner() const { return winner.load(); }
 
-    // 重置为新对局（先停旧线程，重建棋盘与蛇，再启动新线程）
+    // 重置为新对局，停线程，重建棋盘与蛇，重启线程
     void resetGame();
 
     // 停止蛇线程（离开双人模式时由引擎调用）
     void stop();
 
-    // 暂停/恢复蛇移动线程：暂停时线程不退出、只是冻结（不累计不移动），恢复时继续。
-    // 用于双人模式“暂停不残留旧蛇”——单人模式移动由节拍驱动，无需此接口。
+    // 暂停/恢复蛇线程，暂停时线程冻结
     void setPaused(bool p) { paused.store(p); }
 
 private:
@@ -67,7 +66,7 @@ private:
                      std::atomic<bool>* otherDead);          // 单条蛇的移动线程
     void stopThreads();
 
-    // 草地渲染辅助：照抄单人成熟增量渲染（render_snake_food 逻辑），
+    // 草地渲染，照抄单人增量渲染
     // 每帧无条件擦旧尾+画头+画头后一节，各蛇用专属颜色。
     void drawSnakeMature(Snake* self, int headColor, int bodyColor);
     // 右侧栏：只更新两条蛇长度数字（背景/标签由 render_full 初始化）
@@ -93,7 +92,7 @@ private:
 
     static const int FRAME_MS = 10;   // 草地监视/线程累计刷新间隔(ms)；类外有定义
 
-    // 草地增量渲染照抄单人：记录“上一帧食物位置”，用于吃食物后擦除残留的黄色像素
+    // 记录上一帧食物位置，擦除残留像素
     Position lastFoodPos{ -1, -1 };
 
     // 准备阶段提示文字：进入时记录覆盖区域的原始像素，开始后一次性还原（不每帧重绘）

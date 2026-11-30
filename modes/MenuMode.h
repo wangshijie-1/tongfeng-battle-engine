@@ -53,7 +53,7 @@ private:
 
     // 进入配置面板：将草稿同步为当前生效配置
     void enterConfig();
-    // 弹出“修改将失去存档”确认框（先缓存弹窗区域像素）
+    // 弹出修改将失去存档确认框，缓存弹窗区域像素
     void showConfirmDialog();
     // 关闭弹窗；apply=true 时把草稿写回 GameSpec 并清档，并关闭右侧面板
     void closeConfirmDialog(bool apply);
@@ -67,7 +67,7 @@ private:
     bool hasSaveData;  // 是否有存档，决定"继续游戏"是否可选
     bool configOpen;   // 是否打开配置面板
 
-    // 配置草稿：编辑期间只改草稿，确认后才写回 GameSpec
+    // 配置草稿，编辑期间只改草稿，确认后写回 GameSpec
     int draftCellSizeIndex = 0;
     int draftStartSpeedIndex = 0;
     int draftBoostSpeedIndex = 0;

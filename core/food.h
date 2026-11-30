@@ -13,9 +13,7 @@ public:
 
     inline Position update(int w, int h)        // 更新食物位置（避开墙壁）
     {
-        // 收敛边界：保证 min<=max 且坐标落在 [1, w-2]/[1, h-2] 的界内 EMPTY 区。
-        // 否则窄屏大格子下 w-2<1 会让 rand_int 触发 min>max 交换，落点越界被 setCellType
-        // 静默丢弃，导致“食物压根不生成、蛇吃不到不长”。
+        // 收敛边界，min<=max，坐标落在 [1, w-2]/[1, h-2] 的 EMPTY 区
         int mx = (w - 2 > 1) ? (w - 2) : 1;
         int my = (h - 2 > 1) ? (h - 2) : 1;
         pos.x = rand_int(1, mx);

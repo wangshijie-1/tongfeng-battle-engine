@@ -31,7 +31,7 @@ public:
     // 按下 R 键时切换蛇速度（10↔20），并通知引擎刷新 tickInterval
     void boostSpeed();
 
-    // 获取蛇速度（引擎据此计算 tick 间隔）
+    // 获取蛇速度
     int getSnakeSpeed() const { return snake.getSpeed(); }
 
     // 获取当前得分（蛇身长度），用于暂停/结算画面显示
@@ -48,7 +48,7 @@ public:
     // 是否获胜（单人模式：蛇长 == 有效草地格数）
     bool isWin() const { return won; }
 
-    // 有效草地格子数（建局时纯计算一次，存档恢复后重算）
+    // 活动格子数，建局和读档时各算一次
     int getFreeCells() const { return freeCells; }
 
     // 存档：保存当前完整游戏状态

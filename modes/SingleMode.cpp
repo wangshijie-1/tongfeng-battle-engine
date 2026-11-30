@@ -56,9 +56,9 @@ void SingleMode::update()
     if (gameOver)
         return;
 
-    // 食物每 20 秒自动消失并重新随机生成：
-    // 若当前食物存在且已存活超过 FOOD_LIFETIME_MS，则先将其从棋盘擦除并置为不存在，
-    // 再让 spawnFood() 重新随机生成一个新食物，同时刷新食物生成时间。
+    // 食物 20 秒未食用则重新生成
+    // 擦除旧食物格，调用 spawnFood
+    // 刷新生成时间
     if (food.getExist())
     {
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -73,7 +73,7 @@ void SingleMode::update()
 
     snake.move();
 
-    // 碰撞检测必须在操作 Board 之前，否则越界坐标会访问非法内存
+    // 撞墙判定在写 Board 之前
     if (checkCollision())
     {
         snake.setdead();
@@ -87,10 +87,8 @@ void SingleMode::update()
     {
         snake.setgrowing();
         food.setExist(false);
-        // 分数 = 蛇身长度。注意：snake.move() 已在本帧执行，而 setgrowing() 只在
-        // 【下一次】move() 时才真正 +1，因此此处 getLength() 仍是吃果前的长度，
-        // 直接使用会让“当前得分”和“历史最高分”都少 1 分（吃第一个果子不涨分、
-        // 最高分永远比正确值少一分）。吃到食物必定使长度 +1，故显示 getLength()+1。
+        // 分数按 getLength()+1 计算
+
         int cur = snake.getLength() + 1;
         updateHighScore(cur);
         renderer.renderScoreOnly(scr, cur, g_highScore);
@@ -102,8 +100,8 @@ void SingleMode::update()
     }
     board.setCellType(snake.get_new_head(), CellType::SNAKE_HEAD);
     board.setCellType(snake.getOldTail(), CellType::EMPTY);
-    // 仅当食物仍存在（本帧未被吃）时才把该格标记为 FOOD；
-    // 若本帧刚吃掉，food.getPos() 仍指向旧食物格，不应再标记为 FOOD。
+    // 本帧已吃掉，跳过 FOOD 标记
+
     if (food.getExist())
         board.setCellType(food.getPos(), CellType::FOOD);
 
@@ -127,9 +125,7 @@ void SingleMode::render_full()
 
 void SingleMode::render()
 {
-    // 擦除上一帧的食物像素：吃到食物后该格不再标记 FOOD，但屏幕上那块黄色像素
-    // 不会被任何逻辑清除（增量渲染只擦蛇尾），会一直残留，造成“食物吃不到 / 还在
-    // 原地”的错觉。先按 EMPTY 擦掉上一帧食物位置，再画当前食物。
+    // 擦除上一帧食物格，绘制新食物
     const int cell_step = GameSpec::getCellSize() + GameSpec::getGap();
     const int cell_size = GameSpec::getCellSize();
     if (lastFoodPos.x >= 0 && lastFoodPos.y >= 0 &&
@@ -165,26 +161,23 @@ void SingleMode::initGame()
         board.setCellType({board.getWidth() - 1, i}, CellType::WALL);
     }
 
-    // 有效草地格子数 = 内部活动区 = (宽-2)*(高-2)，纯计算、只算一次
+    // 有效格子数，扣除四周墙
     freeCells = (board.getWidth() - 2) * (board.getHeight() - 2);
     won = false;
 
     // 蛇头必须落在墙内活动区 [2, width-3]×[2, height-3]。
-    // 防止开头撞死在墙上，
-    // 原 rand_int(3, width-3) 因 min>max 触发交换，把蛇头放到墙上/越界，
-    // 导致“画面没渲染/没食物”的意外。这里把区间夹到合法活动区，退化时落到唯一合法格。
     int headMinX = 2, headMaxX = board.getWidth() - 3;
     int headMinY = 2, headMaxY = board.getHeight() - 3;
     if (headMinX > headMaxX) headMaxX = headMinX;
     if (headMinY > headMaxY) headMaxY = headMinY;
     Position head = { rand_int(headMinX, headMaxX), rand_int(headMinY, headMaxY) };
 
-    // 蛇尾同样要落在墙内活动区，避免大格子下尾巴压到墙（原 offset 法在窄网格会越界）。
+    // 尾部位置限制在活动区
     Position offsets[4] = { {0, -1}, {0, 1}, {-1, 0}, {1, 0} };
     int idx = rand_int(0, 3);            // 决定初始朝向
     Position tail = head + offsets[idx];
-    // 窄网格下 offsets[idx] 可能压到墙/越界，回退到第一个合法活动区方向，
-    // 并同步 idx 使初始朝向与尾巴方向一致。
+    // 越界时调整方向，初始朝向与尾部对齐
+
     if (!(tail.x >= 1 && tail.x <= board.getWidth() - 2 &&
           tail.y >= 1 && tail.y <= board.getHeight() - 2))
     {
@@ -214,8 +207,7 @@ void SingleMode::initGame()
     // 用配置中的起步速度初始化
     snake.set_speed(GameSpec::getStartSpeed());
 
-    // 重置食物状态：否则上一局遗留的 exist==true 会让 spawnFood 直接 return，
-    // 导致切格子尺寸后食物坐标仍是旧棋盘的坐标（越界），表现为“改尺寸后食物生成不了”。
+    // 清除上一局食物状态
     food.setExist(false);
     spawnFood();
     for (auto it = snake.getBody().begin(); it != snake.getBody().end(); ++it)
@@ -225,11 +217,8 @@ void SingleMode::initGame()
     board.setCellType(snake.get_new_head(), CellType::SNAKE_HEAD);
     board.setCellType(food.getPos(), CellType::FOOD);
 
-    // 注意：initGame 在构造/重置时也会被调用，这里【不】直接渲染，
-    // 由引擎在切换状态后调用 SingleMode::render() 绘制首帧，
-    // 避免引擎构造阶段先画出对局、再被菜单覆盖（导致首屏闪现贪吃蛇）。
 
-    lastFoodPos = food.getPos();   // 初始化，避免首帧增量渲染误擦墙格
+    lastFoodPos = food.getPos();   // 初始化 lastFoodPos
 }
 
 void SingleMode::spawnFood()
@@ -256,8 +245,8 @@ void SingleMode::spawnFood()
             {
                 if (board.getCellType({x, y}) == CellType::EMPTY)
                 {
-                    // 同步 food.pos 与棋盘 FOOD 标记：否则渲染用 food.getPos()（仍是随机值）
-                    // 而棋盘标记在 {x,y}，两者错位 → 蛇走到食物格也判定吃不到，表现为不长。
+                    // food.pos 与 Board 标记同步
+
                     food.setPos(Position{ x, y });
                     board.setCellType(food.getPos(), CellType::FOOD);
                     food.setExist(true);
@@ -268,7 +257,7 @@ void SingleMode::spawnFood()
         }
     }
 
-    // 无论走随机分支还是回退分支，只要食物成功生成，就刷新 20 秒计时起点
+    // 食物生成后刷新 20 秒计时
     if (food.getExist())
         foodSpawnTime = std::chrono::steady_clock::now();
 }
@@ -292,7 +281,7 @@ bool SingleMode::checkCollision()
     return false;
 }
 
-// 存档：保存当前完整游戏状态
+// 存档，保存整局状态
 void SingleMode::saveState()
 {
     saveData.snakeBody = snake.getBody();
@@ -326,13 +315,13 @@ void SingleMode::saveState()
     hasSave = true;
 }
 
-// 恢复：加载存档状态
+// 读档
 void SingleMode::loadState()
 {
     if (!saveData.valid)
         return;
 
-    // 1) 恢复蛇的完整状态
+    // 1) 蛇
     snake.restore(saveData.snakeBody,
                   saveData.snakeDirection,
                   saveData.snakeGrowing,
@@ -342,13 +331,13 @@ void SingleMode::loadState()
                   saveData.snakeSpeed,
                   saveData.snakeStamina);
 
-    // 2) 恢复食物（重建 Food 以复用其位置/尺寸/颜色封装）
+    // 2) 食物
     food = Food(saveData.foodPos, GameSpec::getCellSize(), Color[FOOD]);
     food.setExist(saveData.foodExist);
-    // 恢复后重置食物 20 秒计时起点，避免沿用旧局的时间点导致恢复即刷新
+    // 20 秒计时从当前重新起算
     foodSpawnTime = std::chrono::steady_clock::now();
 
-    // 3) 恢复棋盘网格占用信息
+    // 3) 棋盘
     for (int y = 0; y < board.getHeight(); ++y)
     {
         for (int x = 0; x < board.getWidth(); ++x)
@@ -361,22 +350,22 @@ void SingleMode::loadState()
         board.setCellType(rec.pos, rec.type);
     }
 
-    // 4) 未结束对局：恢复后继续运行
+    // 4) 接着跑
     hasSave = true;
     gameOver = false;
 
-    // 恢复获胜状态，并重算有效草地格数（由棋盘尺寸决定，纯计算）
+    // 读档后恢复状态
     won = saveData.win;
     freeCells = (board.getWidth() - 2) * (board.getHeight() - 2);
 }
 
-// 根据当前 GameSpec 配置重新初始化游戏（格子大小变更时调用）
+// 格子大小变更后重建
 void SingleMode::recalcBoard()
 {
     initGame();
 }
 
-// 清除存档（不重置对局逻辑）：修改配置后调用，使“继续游戏”自然变灰不可继续
+// 配置变更后清存档
 void SingleMode::clearSave()
 {
     hasSave = false;

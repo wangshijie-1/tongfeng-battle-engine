@@ -61,10 +61,9 @@ void TwoPlayerMode::initGame()
     food.setExist(false);
     spawnFood();
 
-    // 把初始蛇身写进棋盘标记（供 spawnFood 避让查询；渲染走 diff 不依赖它）。
-    // 注意：initAt 只设置 body，不设置 new_head，故此处必须用 body 真实坐标，
-    // 绝不能碰未初始化的 new_head（否则把垃圾坐标写进 board，棋盘会画出随机色块，
-    // 还可能越界破坏内存，导致静止时蛇头渲染异常）。
+    // 标记蛇身到 Board
+    // 使用 body 真实坐标
+
     for (const auto& p : snake1.getBody()) board.setCellType(p, CellType::SNAKE_BODY);
     board.setCellType(snake1.getBody().front(), CellType::SNAKE_HEAD);
     for (const auto& p : snake2.getBody()) board.setCellType(p, CellType::SNAKE_BODY);
@@ -133,7 +132,7 @@ void TwoPlayerMode::handleInput(Function key)
 }
 
 // ===================== 碰撞判定（撞墙/自撞照抄单人 + 撞对方身） =====================
-// 调用时机：蛇已 move() 之后，get_new_head() 是真实移动后的头（与单人范式一致）。
+// move() 之后调用
 bool TwoPlayerMode::checkCollision(Snake* self, Snake* other)
 {
     Position head = self->get_new_head();
@@ -148,7 +147,7 @@ bool TwoPlayerMode::checkCollision(Snake* self, Snake* other)
     for (size_t i = 1; i + 1 < body.size(); ++i)
         if (head == body[i]) return true;
 
-    // 撞对方身体（含对方头）：无论碰到谁的身体都死
+    // 撞对方身体，含对方头
     const auto& ob = other->getBody();
     for (size_t i = 0; i < ob.size(); ++i)
         if (head == ob[i]) return true;
@@ -175,9 +174,9 @@ void TwoPlayerMode::finalize()
 }
 
 // ===================== 单条蛇的移动线程 =====================
-// 完全照搬单人范式：每个节拍蛇 move() 一次，move 之后立即判碰撞/食物。
-// 不同点：每步由“累计时间 >= 自己的 interval”触发，interval 由 speed 决定，
-// 因此两条蛇可独立不同速（加速就快）；移动在锁内完成，渲染线程不会读到半更新状态。
+// 每步判定一次，同单人
+// 线程内累计时间，达到 interval 走一步
+// 两蛇速度独立，move 加锁
 void TwoPlayerMode::snakeThread(Snake* self, Snake* other,
                                 std::atomic<bool>* selfDead,
                                 std::atomic<bool>* otherDead)
@@ -202,7 +201,7 @@ void TwoPlayerMode::snakeThread(Snake* self, Snake* other,
 
             self->move();   // 移动是蛇自己的事（照抄单人）
 
-            // 死亡判定：仅在本步真实移动之后进行（绝不预判）
+            // 死亡判定在移动完成后
             if (checkCollision(self, other))
             {
                 self->setdead();
@@ -252,19 +251,17 @@ void TwoPlayerMode::stop()
 
 void TwoPlayerMode::update()
 {
-    // 移动由各蛇线程完成；引擎节拍里无需做任何事。
 }
 
 // ===================== 渲染（草地只监视变化） =====================
-// 核心：不整盘重绘、不遍历整条蛇。每帧只比较“蛇头/食物位置有没有变化”，
-// 变了才画新头+擦旧尾，没变就什么都不动。移动与否是蛇自己的事，草地只负责监视。
-// BOARD_X0/BOARD_Y0 已在 render.h 中定义为全局 constexpr，这里直接使用。
+// 增量渲染，仅处理头和食物变化
+// BOARD_X0/BOARD_Y0 见 render.h
 
-// 照抄单人成熟增量渲染（render_snake_food 逻辑），每帧无条件执行：
-//   1) 若非增长，擦旧蛇尾(EMPTY)；
-//   2) 画蛇头(get_new_head，专属头色)；
-//   3) 画蛇头后一节(body[1]，专属身色)。
-// 依赖 Snake::get_new_head()/getOldTail()/isGrowing()，initAt 已置这两个值为真实坐标。
+// 增量渲染，照抄单人，每帧执行：
+//   1) 非增长帧擦旧尾
+//   2) 画头
+//   3) 画头后一节
+// initAt 初始化 new_head / old_tail
 void TwoPlayerMode::drawSnakeMature(Snake* self, int headColor, int bodyColor)
 {
     if (!screen || !self) return;
@@ -311,12 +308,12 @@ void TwoPlayerMode::render_full()
         // 记录本帧食物位置，供 render() 的“擦除上一帧食物”逻辑做基准
         lastFoodPos = food.getPos();
 
-        // 锁内读取体力初值，避免与蛇线程 move() 中的体力写入产生数据竞争
+        // 体力在锁内读取
         s1 = snake1.getStamina();
         s2 = snake2.getStamina();
     }
 
-    // 右侧栏：初始化一次（黑底 + 青色描边 + P1/P2 标签 + 长度数字）
+    // 右侧栏绘制一次
     const int panelW = GameSpec::PANEL_W;
     const int panelX = screen->getWidth() - panelW;
     const int panelH = screen->getHeight();
@@ -333,7 +330,7 @@ void TwoPlayerMode::render_full()
     drawSideNumbers();
 }
 
-// 右侧栏：只更新长度数字与体力数值（背景/标签已存在，不重绘，避免覆盖游戏画面）
+// 后续仅更新数值
 void TwoPlayerMode::drawSideNumbers()
 {
     if (!screen) return;
@@ -367,7 +364,7 @@ void TwoPlayerMode::drawSideNumbers()
     renderer.renderStaminaOnly(screen, 372, Snake::MAX_STAMINA, s2);
 }
 
-// 准备阶段提示：进入时“先记录覆盖区原像素，再画一次文字”；开始后由 clearStartHint 一次性还原
+// 开局提示，缓存覆盖区域像素
 void TwoPlayerMode::showStartHint()
 {
     if (!screen || hintActive) return;   // 只记录/画一次
@@ -392,7 +389,7 @@ void TwoPlayerMode::showStartHint()
     hintActive = true;
 }
 
-// 玩家开始运行（按方向键）时调用：把之前记录的原始像素写回，文字即被擦除（只调用一次）
+// 方向键触发，写回缓存像素
 void TwoPlayerMode::clearStartHint()
 {
     if (!screen || !hintActive) return;
@@ -412,10 +409,8 @@ void TwoPlayerMode::render()
 {
     if (!screen) return;
 
-    // ===== 照抄单人成熟渲染（SingleMode::render + render_snake_food）=====
-    // 关键：吃食物后该格不再标记 FOOD，但屏幕上那块黄色像素不会被任何逻辑清除
-    // （增量渲染只擦蛇尾），会一直残留，造成“食物还在原地”的错觉。
-    // 先按 EMPTY 擦掉上一帧食物位置，再画当前食物。
+    // ===== 同单人 render =====
+    // 擦除上一帧食物格，绘制新食物
     const int step = GameSpec::getCellStep();
     const int size = GameSpec::getCellSize();
     Position foodPos; bool foodExist;
@@ -445,7 +440,7 @@ void TwoPlayerMode::render()
     // 右侧栏只更新长度数字
     drawSideNumbers();
 
-    // 游戏结束结算（增量叠加，不整盘清，避免闪烁）
+    // 游戏结束结算，增量绘制
     if (gameOver.load())
     {
         const int scale = 3;
@@ -470,7 +465,7 @@ void TwoPlayerMode::render()
                        hint, 0xAAAAAA, 2);
     }
 
-    // 准备阶段提示：进入时记录原像素并画一次；开始后一次性还原（不每帧重绘）
+    // 开局提示，缓存覆盖区域像素
     if (started.load())
     {
         if (hintActive) clearStartHint();
@@ -484,13 +479,12 @@ void TwoPlayerMode::render()
 // ===================== 重置 =====================
 void TwoPlayerMode::resetGame()
 {
-    stopThreads();      // 先停旧线程（首次调用线程未启动，joinable() 为 false，安全）
+    stopThreads();      // 停旧线程
     initGame();         // 重建棋盘与两蛇初始状态
-    paused.store(false);   // 清零暂停标记，避免上次暂停残留导致新开局直接冻结
+    paused.store(false);   // 清零暂停标记
     running.store(true);
     thread1 = std::thread(&TwoPlayerMode::snakeThread, this, &snake1, &snake2, &dead1, &dead2);
     thread2 = std::thread(&TwoPlayerMode::snakeThread, this, &snake2, &snake1, &dead2, &dead1);
 }
 
-// static const 成员的“类外定义”，满足 ODR（被 sleep_for(milliseconds(FRAME_MS)) 取引用）
 const int TwoPlayerMode::FRAME_MS;

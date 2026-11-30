@@ -15,7 +15,7 @@ private:
 
 public:
     Board(int w, int h);
-    Board() : width(0), height(0) {}   // 默认构造（成员声明时/延迟初始化用，initGame 再赋值重建）
+    Board() : width(0), height(0) {}   // 默认构造
 
     inline bool isValidPosition(const Position& pos) const
     {
@@ -25,7 +25,7 @@ public:
 
     CellType getCellType(const Position& pos) const
     {
-        // 越界统一按墙处理：既避免未定义行为（原实现越界无 return），也与碰撞语义一致。
+        // 越界视为墙
         if (!isValidPosition(pos))
             return CellType::WALL;
         return grid[pos.y][pos.x];
@@ -37,7 +37,7 @@ public:
             grid[pos.y][pos.x] = type;
     }
 
-    // 将所有格子重置为 EMPTY（不含墙壁重建，需手动再 set）
+    // 将所有格子重置为 EMPTY，不含墙壁重建
     void clear()
     {
         for (int y = 0; y < height; y++)
