@@ -307,7 +307,7 @@ void MenuMode::render()
 void MenuMode::renderConfigPanel()
 {
     if (!scr) return;
-    constexpr int panelW = 124;
+    constexpr int panelW = 168;
     const int panelX = screenW - panelW;
     constexpr int scale = 1;
 
@@ -347,7 +347,7 @@ void MenuMode::renderConfigPanel()
         {
             for (int j = 0; j < 3; ++j)
             {
-                int ox = panelX + 8 + j * 38;
+                int ox = panelX + 8 + j * 52;
                 int oy = rowY + 26;
                 bool sel = (j == draftCellSizeIndex);
                 Font::drawText(scr, ox, oy, cellLabels[j],
@@ -365,7 +365,7 @@ void MenuMode::renderConfigPanel()
             {
                 char s[8];
                 snprintf(s, sizeof(s), "%d", opts[j]);
-                int ox = panelX + 8 + j * 38;
+                int ox = panelX + 8 + j * 52;
                 int oy = rowY + 26;
                 bool sel = (j == idx);
                 Font::drawText(scr, ox, oy, s, sel ? 0xFFFF00 : 0x666666, scale);
