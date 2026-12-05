@@ -2,10 +2,6 @@
 
 运行于 aarch64 Linux 开发板的贪吃蛇，支持单人与双人对战。显示通过 mmap /dev/fb0 直接写像素，文字使用 16x16 点阵字模，键盘读取 /dev/input/event* 的 evdev 事件。不依赖 SDL 或 ncurses。
 
-## 演示视频
-
-对应的演示视频见 [assets/demo.mp4](assets/demo.mp4)。
-
 ## 编译与运行
 
 工具链在 CMakeLists.txt 中配置。
